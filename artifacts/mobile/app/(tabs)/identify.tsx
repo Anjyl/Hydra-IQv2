@@ -161,7 +161,7 @@ async function toBase64(uri: string): Promise<{ base64: string; mimeType: string
       reader.readAsDataURL(blob);
     });
   }
-  const base64 = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
+  const base64 = await FileSystem.readAsStringAsync(uri, { encoding: "base64" });
   const ext = uri.split(".").pop()?.toLowerCase() ?? "jpg";
   const mimeMap: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp" };
   return { base64, mimeType: mimeMap[ext] ?? "image/jpeg" };
