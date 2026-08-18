@@ -51,7 +51,7 @@ function AnimatedTabIcon({
   return (
     <Animated.View style={animStyle}>
       {isIOS ? (
-        <SymbolView name={focused ? sfNameSelected : sfName} tintColor={color} size={24} />
+        <SymbolView name={(focused ? sfNameSelected : sfName) as any} tintColor={color} size={24} />
       ) : (
         <Feather name={featherName as "home"} size={22} color={color} />
       )}

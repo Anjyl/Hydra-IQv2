@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { findCatalogueIntegrityIssues } from "@/lib/catalogue-integrity";
 import React, {
   createContext,
   useCallback,
@@ -14,12 +15,16 @@ export interface Manufacturer {
   country?: string;
 }
 
+export type CatalogueVerificationStatus = "verified" | "cross-reference" | "needs-verification";
+
 export interface PumpSeries {
   id: string;
   manufacturerId: string;
   seriesName: string;
   description?: string;
   type: "Bushing" | "Bearing" | "PTO Gear" | "PTO Piston" | "Other";
+  cataloguePages?: string;
+  catalogueStatus?: CatalogueVerificationStatus;
 }
 
 export interface PumpModel {
@@ -39,6 +44,8 @@ export interface PumpModel {
   maxSpeed: string;
   weight?: string;
   notes?: string;
+  cataloguePages?: string;
+  catalogueStatus?: CatalogueVerificationStatus;
   viewedAt?: number;
 }
 
@@ -52,13 +59,24 @@ export interface Component {
    *  Where blank or marked "SPECIAL" in the source, preserve exactly — do not substitute. */
   partNumber: string;          // stores the GPM Unique No.; kept as partNumber for storage compat
   gpmUniqueNo?: string;        // explicit override when GPM no. differs from stored partNumber
+  /** Manufacturer factory identifier shown in the catalogue, when present. */
+  factoryNo?: string;
+  /** Catalogue part identifier shown in the catalogue, when present. */
+  partNo?: string;
+  /** Exploded-view/reference code, such as A, C, or X1. */
+  reference?: string;
+  /** Catalogue applicability, e.g. 110, 112, or common. */
+  usedIn?: string;
+  /** Printed catalogue page or page range supporting this record. */
+  cataloguePages?: string;
+  catalogueStatus?: CatalogueVerificationStatus;
   description: string;
   imageUrl?: string;
   quantity: number;
 }
 
 /** Always use this to get the authoritative GPM Unique No. for display, search, and BOM.
- *  Falls back to partNumber (which IS the GPM unique no. for all seeded data). */
+ *  Falls back to partNumber when the catalogue record stores the GPM number in the legacy field. */
 export function getGpmNo(c: Pick<Component, "gpmUniqueNo" | "partNumber">): string {
   return c.gpmUniqueNo ?? c.partNumber;
 }
@@ -123,16 +141,18 @@ const SEED_MANUFACTURERS: Manufacturer[] = [
 
 const SEED_SERIES: PumpSeries[] = [
   // ── BUSHING RANGE ──
-  { id: "series-215", manufacturerId: "mfr-gpm", seriesName: "215", type: "Bushing", description: "Bushing range — 10 to 40 cc/rev, up to 240 BAR, 3000 RPM. SAE B 2-bolt mount." },
-  { id: "series-230", manufacturerId: "mfr-gpm", seriesName: "230", type: "Bushing", description: "Bushing range — 16 to 64.5 cc/rev, up to 240 BAR, 3000 RPM. SAE B 2-bolt mount." },
-  { id: "series-250", manufacturerId: "mfr-gpm", seriesName: "250", type: "Bushing", description: "Bushing range — 20.8 to 104.4 cc/rev, up to 240 BAR, 3000 RPM. SAE C 4-bolt mount." },
-  { id: "series-265", manufacturerId: "mfr-gpm", seriesName: "265", type: "Bushing", description: "Bushing range — 44 to 147 cc/rev, up to 240 BAR, 2400 RPM. SAE D 4-bolt mount." },
+  { id: "series-215", manufacturerId: "mfr-gpm", seriesName: "215", type: "Bushing", description: "Bushing range — 10 to 40 cc/rev; catalogue maximum pressure varies by gear width from 240 to 170 BAR; 3000 RPM.", cataloguePages: "5, 11, 38–42", catalogueStatus: "cross-reference" },
+  { id: "series-230", manufacturerId: "mfr-gpm", seriesName: "230", type: "Bushing", description: "Bushing range — 16 to 64.5 cc/rev; catalogue maximum pressure varies by gear width from 240 to 200 BAR; 3000 RPM.", cataloguePages: "5, 11, 43–46", catalogueStatus: "cross-reference" },
+  { id: "series-250", manufacturerId: "mfr-gpm", seriesName: "250", type: "Bushing", description: "Bushing range — 20.8 to 104.4 cc/rev; catalogue maximum pressure varies by gear width from 240 to 170 BAR; 2400 RPM.", cataloguePages: "5, 11, 47–50", catalogueStatus: "cross-reference" },
+  { id: "series-265", manufacturerId: "mfr-gpm", seriesName: "265", type: "Bushing", description: "Bushing range — 44 to 147 cc/rev; catalogue maximum pressure varies by gear width from 240 to 200 BAR; 2400 RPM.", cataloguePages: "5, 11, 52–54", catalogueStatus: "cross-reference" },
   // ── BEARING RANGE ──
-  { id: "series-120", manufacturerId: "mfr-gpm", seriesName: "120", type: "Bearing", description: "Bearing range — 16 to 64.5 cc/rev, up to 205 BAR, 2400 RPM. Needle roller bearings. SAE B 2-bolt mount." },
-  { id: "series-125", manufacturerId: "mfr-gpm", seriesName: "125", type: "Bearing", description: "Bearing range — 20.8 to 104.4 cc/rev, up to 170 BAR, 2400 RPM. Needle roller bearings. SAE C/D mount." },
-  { id: "series-131", manufacturerId: "mfr-gpm", seriesName: "131", type: "Bearing", description: "Bearing range — 16 to 83.5 cc/rev, up to 205 BAR, 2400 RPM. Needle roller bearings. SAE B/C mount. Add-a-pump capable." },
-  { id: "series-151", manufacturerId: "mfr-gpm", seriesName: "151", type: "Bearing", description: "Bearing range — 20.8 to 104.4 cc/rev, up to 205 BAR, 2400 RPM. Needle roller bearings. SAE C/D mount." },
-  { id: "series-176", manufacturerId: "mfr-gpm", seriesName: "176", type: "Bearing", description: "Bearing range — 50.3 to 200 cc/rev, up to 205 BAR, 2400 RPM. Needle roller bearings. Large SAE mount." },
+  { id: "series-120", manufacturerId: "mfr-gpm", seriesName: "120", type: "Bearing", description: "Bearing range — 16 to 64.5 cc/rev; catalogue maximum pressure varies by gear width from 205 to 170 BAR; 2400 RPM.", cataloguePages: "5, 10, 19–22", catalogueStatus: "cross-reference" },
+  { id: "series-125", manufacturerId: "mfr-gpm", seriesName: "125", type: "Bearing", description: "Bearing range — 20.8 to 104.4 cc/rev; catalogue maximum pressure varies by gear width from 170 to 138 BAR; 2400 RPM.", cataloguePages: "5, 10, 23–25", catalogueStatus: "cross-reference" },
+  { id: "series-131", manufacturerId: "mfr-gpm", seriesName: "131", type: "Bearing", description: "Bearing range — 16 to 80 cc/rev; catalogue pressure is dual-rated by configuration and varies by gear width; 2400 RPM. Add-a-pump capable.", cataloguePages: "5, 10, 26–29", catalogueStatus: "cross-reference" },
+  { id: "series-151", manufacturerId: "mfr-gpm", seriesName: "151", type: "Bearing", description: "Bearing range — 20.8 to 104.4 cc/rev; catalogue pressure is dual-rated by configuration and varies by gear width; 2400 RPM. Add-a-pump capable.", cataloguePages: "5, 10, 30–33", catalogueStatus: "cross-reference" },
+  { id: "series-176", manufacturerId: "mfr-gpm", seriesName: "176", type: "Bearing", description: "Bearing range — 50.3 to 200 cc/rev; catalogue pressure is dual-rated by configuration and varies by gear width; 2400 RPM.", cataloguePages: "5, 10, 34–37", catalogueStatus: "cross-reference" },
+  { id: "series-110", manufacturerId: "mfr-gpm", seriesName: "110", type: "Bearing", description: "Series 110 exploded assembly and parts catalogue. Series 110 and 112 use distinct and common components; model-level technical specifications require separate transcription.", cataloguePages: "3, 16–18", catalogueStatus: "needs-verification" },
+  { id: "series-112", manufacturerId: "mfr-gpm", seriesName: "112", type: "Bearing", description: "Series 112 exploded assembly and parts catalogue. Series 110 and 112 use distinct and common components; model-level technical specifications require separate transcription.", cataloguePages: "3, 16–18", catalogueStatus: "needs-verification" },
 ];
 
 // ─── BUSHING RANGE MODELS ─────────────────────────────────────────────────────
@@ -143,7 +163,7 @@ const BUSHING_MODELS: PumpModel[] = [
   { id: "m-215-07", seriesId: "series-215", modelNumber: "GP-215-07", description: "GPM Series 215 Bushing Pump – 15 cc/rev (¾\" gear width)", shaftType: "Spline / SAE B / Key", shaftDiameter: "Various (SAE)", mountingType: "SAE 2-bolt B", portSize: "SAE Ported / 4-Port", displacement: "15 cc/rev", pressureRating: "240 BAR / 3500 PSI", maxSpeed: "3000 RPM", weight: "8.0 kg", notes: "Gear housing width 1.13\". US flow: 6.37 GPM @ 1000 RPM." },
   { id: "m-215-10", seriesId: "series-215", modelNumber: "GP-215-10", description: "GPM Series 215 Bushing Pump – 20 cc/rev (1\" gear width)", shaftType: "Spline / SAE B / Key", shaftDiameter: "Various (SAE)", mountingType: "SAE 2-bolt B", portSize: "SAE Ported / 4-Port", displacement: "20 cc/rev", pressureRating: "240 BAR / 3500 PSI", maxSpeed: "3000 RPM", weight: "8.0 kg", notes: "Gear housing width 1.38\". US flow: 8.51 GPM @ 1000 RPM." },
   { id: "m-215-12", seriesId: "series-215", modelNumber: "GP-215-12", description: "GPM Series 215 Bushing Pump – 25 cc/rev (1¼\" gear width)", shaftType: "Spline / SAE B / Key", shaftDiameter: "Various (SAE)", mountingType: "SAE 2-bolt B", portSize: "SAE Ported / 4-Port", displacement: "25 cc/rev", pressureRating: "240 BAR / 3500 PSI", maxSpeed: "3000 RPM", weight: "8.5 kg", notes: "Gear housing width 1.63\". US flow: 10.65 GPM @ 1000 RPM." },
-  { id: "m-215-15", seriesId: "series-215", modelNumber: "GP-215-15", description: "GPM Series 215 Bushing Pump – 30 cc/rev (1½\" gear width)", shaftType: "Spline / SAE B / Key", shaftDiameter: "Various (SAE)", mountingType: "SAE 2-bolt B", portSize: "SAE Ported / 4-Port", displacement: "30 cc/rev", pressureRating: "240 BAR / 3500 PSI", maxSpeed: "3000 RPM", weight: "9.0 kg", notes: "Gear housing width 1.88\". US flow: 12.76 GPM @ 1000 RPM." },
+  { id: "m-215-15", seriesId: "series-215", modelNumber: "GP-215-15", description: "GPM Series 215 Bushing Pump – 30 cc/rev (1½\" gear width)", shaftType: "Spline / SAE B / Key", shaftDiameter: "Various (SAE)", mountingType: "SAE 2-bolt B", portSize: "SAE Ported / 4-Port", displacement: "30 cc/rev", pressureRating: "220 BAR / 3200 PSI", maxSpeed: "3000 RPM", weight: "9.0 kg", notes: "Gear housing width 1.88\". US flow: 12.76 GPM @ 1000 RPM." },
   { id: "m-215-17", seriesId: "series-215", modelNumber: "GP-215-17", description: "GPM Series 215 Bushing Pump – 35 cc/rev (1¾\" gear width)", shaftType: "Spline / SAE B / Key", shaftDiameter: "Various (SAE)", mountingType: "SAE 2-bolt B", portSize: "SAE Ported / 4-Port", displacement: "35 cc/rev", pressureRating: "200 BAR / 2900 PSI", maxSpeed: "3000 RPM", weight: "9.5 kg", notes: "Gear housing width 2.13\". US flow: 14.90 GPM @ 1000 RPM." },
   { id: "m-215-20", seriesId: "series-215", modelNumber: "GP-215-20", description: "GPM Series 215 Bushing Pump – 40 cc/rev (2\" gear width)", shaftType: "Spline / SAE B / Key", shaftDiameter: "Various (SAE)", mountingType: "SAE 2-bolt B", portSize: "SAE Ported / 4-Port", displacement: "40 cc/rev", pressureRating: "170 BAR / 2500 PSI", maxSpeed: "3000 RPM", weight: "10.0 kg", notes: "Gear housing width 2.38\". US flow: 17.04 GPM @ 1000 RPM." },
   // Series 230
@@ -184,14 +204,14 @@ const BEARING_MODELS: PumpModel[] = [
   { id: "m-120-10", seriesId: "series-120", modelNumber: "GP-120-10", description: "GPM Series 120 Bearing Pump – 32.2 cc/rev (1\" gear width)", shaftType: "Key / Spline / SAE B", shaftDiameter: "SAE B (1-3/8\")", mountingType: "SAE 2-bolt B", portSize: "SAE Ported / 4-Port", displacement: "32.20 cc/rev", pressureRating: "205 BAR / 3000 PSI", maxSpeed: "2400 RPM", weight: "11.80 kg", notes: "US flow: 8.51 GPM @ 1000 RPM. Additional section adds 10.4 kg." },
   { id: "m-120-12", seriesId: "series-120", modelNumber: "GP-120-12", description: "GPM Series 120 Bearing Pump – 40.3 cc/rev (1¼\" gear width)", shaftType: "Key / Spline / SAE B", shaftDiameter: "SAE B (1-3/8\")", mountingType: "SAE 2-bolt B", portSize: "SAE Ported / 4-Port", displacement: "40.30 cc/rev", pressureRating: "205 BAR / 3000 PSI", maxSpeed: "2400 RPM", weight: "12.50 kg", notes: "US flow: 10.65 GPM @ 1000 RPM. Additional section adds 10.9 kg." },
   { id: "m-120-15", seriesId: "series-120", modelNumber: "GP-120-15", description: "GPM Series 120 Bearing Pump – 48.3 cc/rev (1½\" gear width)", shaftType: "Key / Spline / SAE B", shaftDiameter: "SAE B (1-3/8\")", mountingType: "SAE 2-bolt B", portSize: "SAE Ported / 4-Port", displacement: "48.30 cc/rev", pressureRating: "205 BAR / 3000 PSI", maxSpeed: "2400 RPM", weight: "13.20 kg", notes: "US flow: 12.76 GPM @ 1000 RPM. Additional section adds 11.3 kg." },
-  { id: "m-120-17", seriesId: "series-120", modelNumber: "GP-120-17", description: "GPM Series 120 Bearing Pump – 56.4 cc/rev (1¾\" gear width)", shaftType: "Key / Spline / SAE B", shaftDiameter: "SAE B (1-3/8\")", mountingType: "SAE 2-bolt B", portSize: "SAE Ported / 4-Port", displacement: "56.40 cc/rev", pressureRating: "205 BAR / 2500 PSI", maxSpeed: "2400 RPM", weight: "13.80 kg", notes: "US flow: 14.90 GPM @ 1000 RPM. Additional section adds 11.8 kg." },
+  { id: "m-120-17", seriesId: "series-120", modelNumber: "GP-120-17", description: "GPM Series 120 Bearing Pump – 56.4 cc/rev (1¾\" gear width)", shaftType: "Key / Spline / SAE B", shaftDiameter: "SAE B (1-3/8\")", mountingType: "SAE 2-bolt B", portSize: "SAE Ported / 4-Port", displacement: "56.40 cc/rev", pressureRating: "170 BAR / 2500 PSI", maxSpeed: "2400 RPM", weight: "13.80 kg", notes: "US flow: 14.90 GPM @ 1000 RPM. Additional section adds 11.8 kg." },
   { id: "m-120-20", seriesId: "series-120", modelNumber: "GP-120-20", description: "GPM Series 120 Bearing Pump – 64.5 cc/rev (2\" gear width)", shaftType: "Key / Spline / SAE B", shaftDiameter: "SAE B (1-3/8\")", mountingType: "SAE 2-bolt B", portSize: "SAE Ported / 4-Port", displacement: "64.50 cc/rev", pressureRating: "170 BAR / 2500 PSI", maxSpeed: "2400 RPM", weight: "14.70 kg", notes: "US flow: 17.04 GPM @ 1000 RPM. Additional section adds 12.7 kg." },
   // Series 125 — 20.8 to 104.4 cc/rev, 170 BAR, 2400 RPM, 9 sizes
   { id: "m-125-05", seriesId: "series-125", modelNumber: "GP-125-05", description: "GPM Series 125 Bearing Pump – 20.8 cc/rev (½\" gear width)", shaftType: "Key / Spline / SAE C", shaftDiameter: "SAE C (1-3/4\")", mountingType: "SAE 4-bolt C", portSize: "SAE Ported / 4-Port", displacement: "20.80 cc/rev", pressureRating: "170 BAR / 2500 PSI", maxSpeed: "2400 RPM", weight: "17.00 kg", notes: "Needle roller bearings. US flow: 5.50 GPM @ 1000 RPM." },
   { id: "m-125-07", seriesId: "series-125", modelNumber: "GP-125-07", description: "GPM Series 125 Bearing Pump – 31.2 cc/rev (¾\" gear width)", shaftType: "Key / Spline / SAE C", shaftDiameter: "SAE C (1-3/4\")", mountingType: "SAE 4-bolt C", portSize: "SAE Ported / 4-Port", displacement: "31.20 cc/rev", pressureRating: "170 BAR / 2500 PSI", maxSpeed: "2400 RPM", weight: "17.00 kg", notes: "US flow: 8.24 GPM @ 1000 RPM." },
   { id: "m-125-10", seriesId: "series-125", modelNumber: "GP-125-10", description: "GPM Series 125 Bearing Pump – 41.7 cc/rev (1\" gear width)", shaftType: "Key / Spline / SAE C", shaftDiameter: "SAE C (1-3/4\")", mountingType: "SAE 4-bolt C", portSize: "SAE Ported / 4-Port", displacement: "41.70 cc/rev", pressureRating: "170 BAR / 2500 PSI", maxSpeed: "2400 RPM", weight: "17.00 kg", notes: "US flow: 11.02 GPM @ 1000 RPM." },
   { id: "m-125-12", seriesId: "series-125", modelNumber: "GP-125-12", description: "GPM Series 125 Bearing Pump – 52.1 cc/rev (1¼\" gear width)", shaftType: "Key / Spline / SAE C", shaftDiameter: "SAE C (1-3/4\")", mountingType: "SAE 4-bolt C", portSize: "SAE Ported / 4-Port", displacement: "52.10 cc/rev", pressureRating: "170 BAR / 2500 PSI", maxSpeed: "2400 RPM", weight: "17.50 kg", notes: "US flow: 13.76 GPM @ 1000 RPM." },
-  { id: "m-125-15", seriesId: "series-125", modelNumber: "GP-125-15", description: "GPM Series 125 Bearing Pump – 62.6 cc/rev (1½\" gear width)", shaftType: "Key / Spline / SAE C", shaftDiameter: "SAE C (1-3/4\")", mountingType: "SAE 4-bolt C", portSize: "SAE Ported / 4-Port", displacement: "62.60 cc/rev", pressureRating: "170 BAR / 2250 PSI", maxSpeed: "2400 RPM", weight: "18.00 kg", notes: "US flow: 16.54 GPM @ 1000 RPM." },
+  { id: "m-125-15", seriesId: "series-125", modelNumber: "GP-125-15", description: "GPM Series 125 Bearing Pump – 62.6 cc/rev (1½\" gear width)", shaftType: "Key / Spline / SAE C", shaftDiameter: "SAE C (1-3/4\")", mountingType: "SAE 4-bolt C", portSize: "SAE Ported / 4-Port", displacement: "62.60 cc/rev", pressureRating: "153 BAR / 2250 PSI", maxSpeed: "2400 RPM", weight: "18.00 kg", notes: "US flow: 16.54 GPM @ 1000 RPM." },
   { id: "m-125-17", seriesId: "series-125", modelNumber: "GP-125-17", description: "GPM Series 125 Bearing Pump – 73 cc/rev (1¾\" gear width)", shaftType: "Key / Spline / SAE C", shaftDiameter: "SAE C (1-3/4\")", mountingType: "SAE 4-bolt C", portSize: "SAE Ported / 4-Port", displacement: "73.00 cc/rev", pressureRating: "153 BAR / 2250 PSI", maxSpeed: "2400 RPM", weight: "19.00 kg", notes: "US flow: 19.29 GPM @ 1000 RPM." },
   { id: "m-125-20", seriesId: "series-125", modelNumber: "GP-125-20", description: "GPM Series 125 Bearing Pump – 83.5 cc/rev (2\" gear width)", shaftType: "Key / Spline / SAE C", shaftDiameter: "SAE C (1-3/4\")", mountingType: "SAE 4-bolt C", portSize: "SAE Ported / 4-Port", displacement: "83.50 cc/rev", pressureRating: "153 BAR / 2250 PSI", maxSpeed: "2400 RPM", weight: "19.50 kg", notes: "US flow: 22.06 GPM @ 1000 RPM." },
   { id: "m-125-22", seriesId: "series-125", modelNumber: "GP-125-22", description: "GPM Series 125 Bearing Pump – 94 cc/rev (2¼\" gear width)", shaftType: "Key / Spline / SAE C", shaftDiameter: "SAE C (1-3/4\")", mountingType: "SAE 4-bolt C", portSize: "SAE Ported / 4-Port", displacement: "94.00 cc/rev", pressureRating: "138 BAR / 2000 PSI", maxSpeed: "2400 RPM", weight: "22.00 kg", notes: "US flow: 24.84 GPM @ 1000 RPM." },
@@ -228,13 +248,26 @@ const BEARING_MODELS: PumpModel[] = [
   { id: "m-176-30", seriesId: "series-176", modelNumber: "GP-176-30", description: "GPM Series 176 Bearing Pump – 200 cc/rev (4\" gear width)", shaftType: "Key / Spline / SAE D / CAT Taper", shaftDiameter: "SAE D (2\")", mountingType: "SAE 4-bolt D", portSize: "SAE Ported / 4-Port / Bi-Rotation", displacement: "200.00 cc/rev", pressureRating: "138 BAR / 2250 PSI", maxSpeed: "2400 RPM", weight: "41.00 kg", notes: "US flow: 52.84 GPM @ 1000 RPM." },
 ];
 
-const SEED_MODELS: PumpModel[] = [...BUSHING_MODELS, ...BEARING_MODELS];
+const SEED_MODELS: PumpModel[] = [...BUSHING_MODELS, ...BEARING_MODELS].map(model => ({
+  ...model,
+  cataloguePages: model.seriesId === "series-215" ? "11, 38–42" :
+    model.seriesId === "series-230" ? "11, 43–46" :
+    model.seriesId === "series-250" ? "11, 47–50" :
+    model.seriesId === "series-265" ? "11, 52–54" :
+    model.seriesId === "series-120" ? "10, 19–22" :
+    model.seriesId === "series-125" ? "10, 23–25" :
+    model.seriesId === "series-131" ? "10, 26–29" :
+    model.seriesId === "series-151" ? "10, 30–33" : "10, 34–37",
+  catalogueStatus: "cross-reference" as CatalogueVerificationStatus,
+}));
 
 // ─── COMPONENT FACTORIES ──────────────────────────────────────────────────────
 
 function makeBushingComponents(modelId: string, s: string): Component[] {
+  const cataloguePages = s === "215" ? "5–8, 38–42" : s === "230" ? "5–8, 43–46" : s === "250" ? "5–8, 47–50" : "5–8, 52–54";
+  const catalogueStatus: CatalogueVerificationStatus = "needs-verification";
   return [
-    { id: `${modelId}-c1`,  pumpModelId: modelId, category: "Gear Sets",           name: "Solid Shaft Gear Set",        partNumber: `A-${s}-??`,         description: "Complete solid shaft gear set. Substitute gear width code for full part number.", quantity: 1 },
+    { id: `${modelId}-c1`,  pumpModelId: modelId, category: "Gear Sets",           name: "Solid Shaft Gear Set",        partNumber: `A-${s}-??`,         description: "Complete solid shaft gear set. Exact GPM unique number must be transcribed from the series parts list.", quantity: 1, cataloguePages, catalogueStatus },
     { id: `${modelId}-c2`,  pumpModelId: modelId, category: "Gear Sets",           name: "Loose Gear Set",              partNumber: `BVK-${s}-??`,        description: "Loose gear set — substitute gear width code.", quantity: 1 },
     { id: `${modelId}-c3`,  pumpModelId: modelId, category: "Gear Housings",       name: "Pump Gear Housing",           partNumber: `CRK-${s}-??`,        description: "Cast pump gear housing — substitute gear width code.", quantity: 1 },
     { id: `${modelId}-c4`,  pumpModelId: modelId, category: "Gear Housings",       name: "Motor Gear Housing",          partNumber: `CLK-${s}-??`,        description: "Cast motor gear housing.", quantity: 1 },
@@ -264,8 +297,14 @@ function makeBushingComponents(modelId: string, s: string): Component[] {
     { id: `${modelId}-c28`, pumpModelId: modelId, category: "Fasteners",           name: "Bolts",                       partNumber: `VBOLT-1/2\"x?`,      description: "Bolts — substitute bolt length for full part number.", quantity: 8 },
     { id: `${modelId}-c29`, pumpModelId: modelId, category: "Fasteners",           name: "Nuts",                        partNumber: `VNUT-1/2\"`,         description: "Nuts.", quantity: 8 },
     { id: `${modelId}-c30`, pumpModelId: modelId, category: "Small Parts",         name: "Plug Drain",                  partNumber: `WX-131-11`,          description: "Drain plug.", quantity: 1 },
-    { id: `${modelId}-c31`, pumpModelId: modelId, category: "Small Parts",         name: "Check Valve",                 partNumber: `WM-131-1391`,        description: "Check valve.", quantity: 1 },
-  ];
+        { id: `${modelId}-c31`, pumpModelId: modelId, category: "Small Parts",         name: "Check Valve",                 partNumber: `WM-131-1391`,        description: "Check valve.",                 quantity: 1 },
+  ].map(component => ({
+    ...component,
+    // These factory-style strings are legacy placeholders, not authoritative GPM unique numbers.
+    partNumber: "",
+    cataloguePages,
+    catalogueStatus,
+  }));
 }
 
 // Part number maps per bearing series (from catalog pages 4–5)
@@ -288,10 +327,12 @@ const SERIES_TO_PARTS_KEY: Record<string, string> = {
 
 function makeBearingComponents(model: PumpModel): Component[] {
   const seriesKey = SERIES_TO_PARTS_KEY[model.seriesId] ?? "131";
+  const cataloguePages = seriesKey === "120" ? "6–8, 19–22" : seriesKey === "125" ? "6–8, 23–25" : seriesKey === "131" ? "6–8, 26–29" : seriesKey === "151" ? "6–8, 30–33" : "6–8, 34–37";
+  const catalogueStatus: CatalogueVerificationStatus = "needs-verification";
   const p = BEARING_PARTS[seriesKey];
   const id = model.id;
   return [
-    { id: `${id}-c1`,  pumpModelId: id, category: "Gear Sets",           name: "Solid Shaft Gear Set",            partNumber: p.gearSet,       description: "Solid shaft gear set — substitute gear width code for full part number.", quantity: 1 },
+    { id: `${id}-c1`,  pumpModelId: id, category: "Gear Sets",           name: "Solid Shaft Gear Set",            partNumber: p.gearSet,       description: "Solid shaft gear set. Exact gear-width suffix and applicability must be verified against the series parts list.", quantity: 1, cataloguePages, catalogueStatus },
     { id: `${id}-c2`,  pumpModelId: id, category: "Gear Sets",           name: "Loose Gear Set",                  partNumber: p.looseGear,     description: "Loose gear set — substitute gear width code.", quantity: 1 },
     { id: `${id}-c3`,  pumpModelId: id, category: "Gear Housings",       name: "Pump Gear Housing",               partNumber: p.pumpHousing,   description: "Cast pump gear housing.", quantity: 1 },
     { id: `${id}-c4`,  pumpModelId: id, category: "Gear Housings",       name: "Motor Gear Housing",              partNumber: p.motorHousing,  description: "Cast motor gear housing.", quantity: 1 },
@@ -321,13 +362,28 @@ function makeBearingComponents(model: PumpModel): Component[] {
     { id: `${id}-c28`, pumpModelId: id, category: "Small Parts",         name: "Plug Drain",                      partNumber: "WX-131-11",     description: "Drain plug.", quantity: 1 },
     { id: `${id}-c29`, pumpModelId: id, category: "Small Parts",         name: "Plug Shaft End Cover",            partNumber: "WT-131-1391",   description: "Shaft end cover plug.", quantity: 1 },
     { id: `${id}-c30`, pumpModelId: id, category: "Small Parts",         name: "Check Valve",                     partNumber: "WM-131-1391",   description: "Check valve.", quantity: 1 },
-  ];
+  ].map(component => ({
+    ...component,
+    // Any unresolved suffix is deliberately blanked so it cannot be mistaken for a complete part number.
+    partNumber: component.partNumber.includes("??") ? "" : component.partNumber,
+    cataloguePages,
+    catalogueStatus,
+  }));
 }
 
 const SEED_COMPONENTS: Component[] = [
   ...BUSHING_MODELS.map(m => makeBushingComponents(m.id, m.seriesId.replace("series-", ""))).flat(),
   ...BEARING_MODELS.map(m => makeBearingComponents(m)).flat(),
 ];
+
+const SEED_INTEGRITY_ISSUES = findCatalogueIntegrityIssues({
+  pumpSeries: SEED_SERIES,
+  pumpModels: SEED_MODELS,
+  components: SEED_COMPONENTS,
+});
+if (SEED_INTEGRITY_ISSUES.length && typeof __DEV__ !== "undefined" && __DEV__) {
+  console.warn("Hydra-IQ catalogue integrity warnings", SEED_INTEGRITY_ISSUES);
+}
 
 // ─── STORAGE ──────────────────────────────────────────────────────────────────
 
@@ -336,7 +392,7 @@ const STORAGE_KEYS = {
   pumpSeries:    "@hydraiq:pumpSeries",
   pumpModels:    "@hydraiq:pumpModels",
   components:    "@hydraiq:components",
-  seeded:        "@hydraiq:seeded:v3",   // bump to force re-seed with bearing range
+  seeded:        "@hydraiq:seeded:v4",   // bump to re-seed catalogue provenance and remove pseudo-identifiers
 };
 
 const DataContext = createContext<DataContextType | null>(null);

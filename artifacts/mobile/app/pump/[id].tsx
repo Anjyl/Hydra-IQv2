@@ -161,6 +161,9 @@ export default function PumpDetailScreen() {
               <Text style={[styles.contextText, { color: colors.foreground }]}>
                 {series?.description ?? "GPM Bushing Range — designed for high-pressure hydraulic applications up to 240 BAR."}
               </Text>
+              {series?.cataloguePages && (
+                <Text style={[styles.contextText, { color: colors.mutedForeground, marginTop: 6 }]}>Catalogue source pages: {series.cataloguePages}</Text>
+              )}
             </View>
           </View>
         )}
@@ -181,9 +184,9 @@ export default function PumpDetailScreen() {
                         <View style={styles.compInfo}>
                           <Text style={[styles.compName, { color: colors.foreground }]}>{comp.name}</Text>
                           {/* GPM Unique No. — authoritative part number (primary display) */}
-                          <Text style={[styles.compPN, { color: colors.primary }]}>
-                            GPM: {getGpmNo(comp)}
-                          </Text>
+                            <Text style={[styles.compPN, { color: comp.catalogueStatus === "needs-verification" ? colors.warning : colors.primary }]}>
+                              {getGpmNo(comp) ? `GPM: ${getGpmNo(comp)}` : "GPM identifier pending verification"}
+                            </Text>
                         </View>
                         <View style={styles.compRight}>
                           <View style={[styles.qtyBadge, { backgroundColor: colors.secondary }]}>
