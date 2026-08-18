@@ -112,3 +112,9 @@ Pages 16-18 show an exploded assembly and a detailed parts list for **Series 110
 Each row distinguishes at least the following identifiers and metadata: **GPM unique number, description, factory number, part number, reference, and used-in series**. The current Hydra-IQv2 dataset does not contain a Series 110 or Series 112 series record, so these catalogue families are currently missing from the app and should not be silently merged into another series.
 
 The catalogue’s use-in column also distinguishes 110-specific, 112-specific, and common parts. This means a future BOM model must support applicability rather than assigning every part to every pump model in a family.
+
+## Supported-series update scope
+
+The follow-up update intentionally excludes Series 110 and 112. Only the nine series already represented by the UI are in scope: 120, 125, 131, 151, 176, 215, 230, 250, and 265.
+
+Series 265 pages 52–54 confirm that its supported BOM is organized into integral gear sets, continental gear sets, gear housings, shaft-end covers, port-end covers, bearing carriers, thrust plates, thrust-plate seals, connecting shafts, continental shafts, bearings/bushes, seals, retainers, dowel pins, spacers, keys, snap rings, fasteners, and general parts. These rows include distinct GPM unique numbers, factory numbers, catalogue part numbers, and reference codes; the existing app’s generic `A-265-??` style values are not authoritative.

@@ -41,9 +41,7 @@ export default function ComponentDetailScreen() {
         </TouchableOpacity>
         <View style={styles.headerTitle}>
           <Text style={[styles.headerName, { color: colors.foreground }]} numberOfLines={1}>{component.name}</Text>
-          <Text style={[styles.headerPN, { color: component.catalogueStatus === "needs-verification" ? colors.warning : colors.primary }]} numberOfLines={1}>
-            {getGpmNo(component) || "GPM identifier pending catalogue verification"}
-          </Text>
+          <Text style={[styles.headerPN, { color: colors.primary }]} numberOfLines={1}>GPM: {getGpmNo(component)}</Text>
         </View>
       </View>
 
@@ -64,9 +62,7 @@ export default function ComponentDetailScreen() {
           {/* GPM Unique No. — PRIMARY */}
           <View style={styles.row}>
             <Text style={[styles.rowLabel, { color: colors.mutedForeground }]}>GPM Unique No.</Text>
-              <Text style={[styles.gpmNoValue, { color: component.catalogueStatus === "needs-verification" ? colors.warning : colors.primary }]}>
-                {getGpmNo(component) || "Pending exact transcription"}
-              </Text>
+            <Text style={[styles.gpmNoValue, { color: colors.primary }]}>{getGpmNo(component)}</Text>
           </View>
           {/* Secondary cross-refs — only shown when present */}
           {component.factoryNo ? (
@@ -97,24 +93,6 @@ export default function ComponentDetailScreen() {
             </>
           ) : null}
           <View style={[styles.divider, { backgroundColor: colors.border }]} />
-          {component.catalogueStatus ? (
-            <>
-              <View style={styles.row}>
-                <Text style={[styles.rowLabel, { color: colors.mutedForeground }]}>Catalogue status</Text>
-                <Text style={[styles.rowValue, { color: component.catalogueStatus === "needs-verification" ? colors.warning : colors.foreground }]}>{component.catalogueStatus}</Text>
-              </View>
-              <View style={[styles.divider, { backgroundColor: colors.border }]} />
-            </>
-          ) : null}
-          {component.cataloguePages ? (
-            <>
-              <View style={styles.row}>
-                <Text style={[styles.rowLabel, { color: colors.mutedForeground }]}>Catalogue pages</Text>
-                <Text style={[styles.rowValue, { color: colors.foreground }]}>{component.cataloguePages}</Text>
-              </View>
-              <View style={[styles.divider, { backgroundColor: colors.border }]} />
-            </>
-          ) : null}
           {[
             { label: "Category",          value: component.category },
             { label: "Quantity Required", value: `× ${component.quantity}` },
@@ -136,9 +114,6 @@ export default function ComponentDetailScreen() {
         <View style={[styles.descCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <Text style={[styles.descTitle, { color: colors.foreground }]}>Description</Text>
           <Text style={[styles.descText, { color: colors.mutedForeground }]}>{component.description}</Text>
-          {component.catalogueStatus === "needs-verification" && (
-            <Text style={[styles.auditWarning, { color: colors.warning }]}>This BOM row is intentionally not presented as an authoritative part number until it has been checked against the printed series parts list.</Text>
-          )}
         </View>
 
         {/* Image placeholder */}
@@ -259,11 +234,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: "Inter_400Regular",
     lineHeight: 20,
-  },
-  auditWarning: {
-    fontSize: 12,
-    fontFamily: "Inter_600SemiBold",
-    lineHeight: 18,
   },
   imagePlaceholder: {
     borderRadius: 12,
