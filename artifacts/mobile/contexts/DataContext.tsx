@@ -398,7 +398,7 @@ const STORAGE_KEYS = {
   pumpSeries:    "@hydraiq:pumpSeries",
   pumpModels:    "@hydraiq:pumpModels",
   components:    "@hydraiq:components",
-  seeded:        "@hydraiq:seeded:v5",   // supported catalogue series only
+  seeded:        "@hydraiq:seeded:v6",   // supported catalogue series only; refreshes series-specific GP model data
 };
 
 const DataContext = createContext<DataContextType | null>(null);
