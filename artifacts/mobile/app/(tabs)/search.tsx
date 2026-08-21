@@ -31,6 +31,17 @@ export default function SearchScreen() {
   });
   const [showFilters, setShowFilters] = useState(false);
 
+  // The tab screen remains mounted while users open different series cards.
+  // Keep local filters aligned with the latest route so a prior selection (for
+  // example Series 120) cannot be reused for Series 131, 230, or another family.
+  useEffect(() => {
+    setQuery(params.q ?? "");
+    setFilters({
+      manufacturerId: params.manufacturerId,
+      seriesId: params.seriesId,
+    });
+  }, [params.manufacturerId, params.q, params.seriesId]);
+
   const topInset = Platform.OS === "web" ? 67 : insets.top;
   const bottomInset = Platform.OS === "web" ? 34 : 0;
 
